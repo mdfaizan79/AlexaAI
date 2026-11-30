@@ -33,8 +33,7 @@ VOICES = {
     "verse", "marin", "cedar",
 }
 
-# Mirrors frontend/src/lib/languages.js — keep the two lists in sync.
-# code -> (English name, Google Speech Recognition language code)
+
 LANGUAGES = {
     "kn": ("Kannada", "kn-IN"),
     "hi": ("Hindi", "hi-IN"),
