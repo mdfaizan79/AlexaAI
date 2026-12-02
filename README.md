@@ -101,9 +101,35 @@ different one: `ALEXA_PORT=8100 npm run dev` in `frontend/` and
 
 ## Configuration
 All configuration lives in one root **`.env`** (see `.env.example`):
-`OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TTS_MODEL`, `VOICE_NAME`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | — | **Required.** Your OpenAI key. |
+| `OPENAI_MODEL` | `gpt-4.1` | Chat model for replies and learning-mode JSON. |
+| `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | Text-to-speech model. |
+| `VOICE_NAME` | `coral` | Default voice (13 available; see above). |
+| `TTS_INSTRUCTIONS` | `0` | Send expressive style instructions to TTS. **Leave off:** with `gpt-4o-mini-tts` it can add 13–80+ seconds of latency. |
+| `TTS_TIMEOUT` | `30` | TTS request timeout (seconds). |
+| `OPENAI_TIMEOUT` | `90` | Chat request timeout (seconds). |
+
 There is one **`requirements.txt`** at the repo root; install it in the backend venv.
 Ignore lists: secrets, venvs, `node_modules`, builds and caches are git-ignored via `.gitignore`.
+
+## Tests
+
+```bash
+# frontend unit tests (language helpers, audio encoding)
+cd frontend && npm test
+
+# backend tests (validation + helper logic); run from backend/
+cd backend && .venv/bin/python -m unittest test_main -v
+
+# production build
+cd frontend && npm run build
+```
+
+From the repo root, `npm test`, `npm run dev` and `npm run build` delegate to
+the `frontend/` workspace.
 
 ## Notes
 - Use `localhost` or HTTPS: browsers only allow the microphone on secure origins. Chrome/Edge/Safari recommended.

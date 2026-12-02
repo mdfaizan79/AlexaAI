@@ -3,6 +3,7 @@ execute_tool, ask_agent) kept as-is. Only the CLI-specific parts (microphone
 listening, LocalAudioPlayer playback, main loop) moved to the browser, and
 `synthesize()` returns audio bytes instead of playing them locally."""
 
+import asyncio
 import json
 import os
 import re
@@ -21,8 +22,15 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1")
 TTS_MODEL = os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
 VOICE = os.getenv("VOICE_NAME", "coral")
 
-client = OpenAI(api_key=API_KEY)
-async_client = AsyncOpenAI(api_key=API_KEY)
+# `gpt-4o-mini-tts` can take 13-80+ seconds to respond when the optional
+# `instructions` field is sent (verified against the live API). It returns in
+# ~1s without it, so keep instructions off by default and always bound the call.
+TTS_USE_INSTRUCTIONS = os.getenv("TTS_INSTRUCTIONS", "0").strip().lower() in {"1", "true", "yes", "on"}
+TTS_TIMEOUT = float(os.getenv("TTS_TIMEOUT", "30"))
+CHAT_TIMEOUT = float(os.getenv("OPENAI_TIMEOUT", "90"))
+
+client = OpenAI(api_key=API_KEY, timeout=CHAT_TIMEOUT, max_retries=1)
+async_client = AsyncOpenAI(api_key=API_KEY, timeout=TTS_TIMEOUT, max_retries=0)
 
 HTTP = requests.Session()
 HTTP.headers.update({"User-Agent": "AlexaVoiceAgent/1.0"})
@@ -125,16 +133,22 @@ async def synthesize(
     `instructions_extra` (Language Learning Mode) is appended to the base
     instruction so TTS guidance can be tuned per call without duplicating it.
     """
-    instructions = "Speak clearly, warmly, naturally, and conversationally."
-    if instructions_extra:
-        instructions = f"{instructions} {instructions_extra}"
+    kwargs = {
+        "model": TTS_MODEL,
+        "voice": voice,
+        "input": text[:4000],
+        "response_format": "mp3",
+    }
+    if TTS_USE_INSTRUCTIONS:
+        instructions = "Speak clearly, warmly, naturally, and conversationally."
+        if instructions_extra:
+            instructions = f"{instructions} {instructions_extra}"
+        kwargs["instructions"] = instructions
 
-    response = await async_client.audio.speech.create(
-        model=TTS_MODEL,
-        voice=voice,
-        input=text[:4000],
-        instructions=instructions,
-        response_format="mp3",
+    # A stuck TTS request must never freeze the whole conversation.
+    response = await asyncio.wait_for(
+        async_client.audio.speech.create(**kwargs),
+        timeout=TTS_TIMEOUT,
     )
     return response.content
 

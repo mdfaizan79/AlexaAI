@@ -46,17 +46,35 @@ export default function App() {
         </div>
 
         <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 lg:px-8">
-          <h1 className="bg-gradient-to-r from-blue-300 to-violet-300 bg-clip-text text-xl font-semibold tracking-tight text-transparent">Alexa AI</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-white shadow-lg shadow-violet-500/20">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12h2m3 0h1m3 0h1m3 0h2" /><path d="M7 8v8M12 5v14M17 9v6" /></svg>
+            </span>
+            <div className="min-w-0">
+              <h1 className="bg-gradient-to-r from-blue-300 to-violet-300 bg-clip-text text-xl font-semibold tracking-tight text-transparent">Alexa AI</h1>
+              <p className="truncate text-[11px] text-slate-500">Your voice &amp; language companion</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 sm:inline-flex"
+              title={a.connected ? 'Connected to the backend' : 'Connecting to the backend'}>
+              <span className={`size-1.5 rounded-full ${a.connected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400'}`} />
+              {a.connected ? 'Online' : 'Connecting'}
+            </span>
             {a.settings.learn && (
               <button type="button" onClick={() => setOpen(true)} aria-label="Change learning languages"
                 className="glass hidden max-w-[11rem] items-center gap-2 truncate rounded-full px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-white/10 sm:flex">
                 {inputLang?.name || a.settings.input_lang} → {targetLang?.name || a.settings.target_lang}
               </button>
             )}
-            <button type="button" onClick={() => setVocabOpen(true)} aria-label="Open vocabulary"
-              className="glass grid size-10 place-items-center rounded-full text-slate-200 transition hover:bg-white/10">
+            <button type="button" onClick={() => setVocabOpen(true)} aria-label={`Open vocabulary (${a.vocab.length} saved)`}
+              className="glass relative grid size-10 place-items-center rounded-full text-slate-200 transition hover:bg-white/10">
               {BOOKMARK}
+              {a.vocab.length > 0 && (
+                <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-violet-500 px-1 text-[10px] font-semibold text-white ring-2 ring-[#05060f]">
+                  {a.vocab.length > 99 ? '99+' : a.vocab.length}
+                </span>
+              )}
             </button>
             <button type="button" onClick={() => setOpen(true)} aria-label="Open settings" className="glass grid size-10 place-items-center rounded-full text-slate-200 transition hover:bg-white/10">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
@@ -96,6 +114,10 @@ export default function App() {
             <Composer onSend={a.sendText} disabled={!a.connected || a.state === 'thinking'} prompts={prompts} />
           </section>
         </main>
+
+        <footer className="relative z-10 mx-auto max-w-7xl px-4 pb-4 text-center text-[11px] text-slate-600 lg:px-8">
+          Microphone needs localhost or HTTPS · Your API key never leaves the server
+        </footer>
 
         <SettingsPanel open={open} onClose={() => setOpen(false)} settings={a.settings} update={a.updateSettings} onClear={a.clear} health={a.health}
           addCustomLang={a.addCustomLang} removeCustomLang={a.removeCustomLang} previewVoice={a.previewVoice} />

@@ -25,16 +25,25 @@ export const LEARNING_LANGUAGES = [  { code: 'kn', name: 'Kannada', native: 'ಕ
   { code: 'ar', name: 'Arabic', native: 'العربية', stt: 'ar-SA', script: 'Arabic', rtl: true, font: "'Noto Sans Arabic', sans-serif" },
 ]
 
-export const getLang = (code) => LEARNING_LANGUAGES.find((l) => l.code === code) || null
+// Built-ins first, then user-defined languages (codes are prefixed "x-").
+export const allLanguages = (customs = []) => [
+  ...LEARNING_LANGUAGES,
+  ...(Array.isArray(customs) ? customs : []),
+]
+
+// Look a language up by code. `customs` must be passed for user-defined
+// languages, otherwise only the built-in list is searched.
+export const getLang = (code, customs = []) =>
+  allLanguages(customs).find((l) => l.code === code) || null
 
 // Romanization is only useful when the target script is not Latin already.
-export const needsRomanization = (code) => {
-  const lang = getLang(code)
+export const needsRomanization = (code, customs = []) => {
+  const lang = getLang(code, customs)
   return !!lang && lang.script !== 'Latin'
 }
 
-export const isRtl = (code) => {
-  const lang = getLang(code)
+export const isRtl = (code, customs = []) => {
+  const lang = getLang(code, customs)
   return !!lang && !!lang.rtl
 }
 

@@ -18,6 +18,9 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        # Alexa's own Vite dev server (frontend/vite.config.js)
+        "http://localhost:5273",
+        "http://127.0.0.1:5273",
     ],
     allow_methods=["*"],
     allow_headers=["*"],
@@ -57,6 +60,10 @@ LANGUAGES = {
 }
 
 TARGETS_WITH_LATIN = {"en-IN", "en-US", "en-GB", "es", "fr", "de"}  # no romanization needed
+
+# Google Speech Recognition codes the browser may pick for the default
+# (non-learning) recognizer. Mirrors `stt` in frontend/src/lib/languages.js.
+STT_CODES = {stt for _, stt in LANGUAGES.values()}
 
 LEVELS = {"beginner", "intermediate", "advanced"}
 MODES = {"reply", "tutor", "practice"}
@@ -252,7 +259,7 @@ def apply_config(cfg: dict, data: dict):
         cfg["voice"] = data["voice"]
     if isinstance(data.get("speak"), bool):
         cfg["speak"] = data["speak"]
-    if isinstance(data.get("language"), str) and len(data["language"]) <= 8:
+    if isinstance(data.get("language"), str) and data["language"] in STT_CODES:
         cfg["language"] = data["language"]
     if isinstance(data.get("autoStop"), bool):
         cfg["autoStop"] = data["autoStop"]
@@ -388,6 +395,7 @@ async def ws_endpoint(ws: WebSocket, session: str = "default"):
         "learn": False, "input_lang": "en-IN", "target_lang": "kn",
         "level": "beginner", "mode": "tutor", "slow": False,
         "show_translation": True, "show_romanization": True,
+        "custom_langs": [],
     }
     try:
         while True:
@@ -458,10 +466,12 @@ async def ws_endpoint(ws: WebSocket, session: str = "default"):
                     else:
                         try:
                             defn = await asyncio.to_thread(lookup_definition, word, lang_name(cfg, lang_code), lang_name(cfg, cfg["input_lang"]))
+                            # Echo the exact word the client asked for so it can
+                            # match the answer to the open popover reliably.
                             await emit(
                                 ws,
                                 "definition",
-                                word=defn.get("word") or word,
+                                word=word,
                                 translation=defn.get("translation"),
                                 romanization=defn.get("romanization"),
                                 example=defn.get("example"),

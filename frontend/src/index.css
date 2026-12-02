@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-body { background: #05060f; color: #e8eaff; font-family: system-ui, -apple-system, 'Segoe UI', Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+body { background: #05060f; color: #e8eaff; font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
 
 /* Learning-language text: fixed leading so Noto font loading never shifts layout */
 [lang] .lang-text, .lang-text { line-height: 1.7; text-rendering: optimizeLegibility; font-synthesis: none; }

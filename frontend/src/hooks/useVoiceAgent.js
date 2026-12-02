@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMotionValue } from 'framer-motion'
 import { downsample, encodeWav, mergeChunks } from '../lib/audio'
-import { getLang, SCRIPT_FONT_MAP } from '../lib/languages'
+import { allLanguages, getLang, SCRIPT_FONT_MAP } from '../lib/languages'
 import { PREVIEW_TEXT } from '../lib/voices'
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
@@ -45,9 +45,7 @@ export default function useVoiceAgent() {
   useEffect(() => { save('alexa-messages', messages) }, [messages])
   useEffect(() => { save('alexa-vocab', vocab) }, [vocab])
 
- // app (e.g. a different dev server) bound to the port must be reported clearly.
-// app (e.g. a different dev server) bound to the port must be reported clearly.
-
+  // If another app (e.g. a different dev server) is bound to the port, report it clearly.
   useEffect(() => { fetch('/api/health').then((r) => r.json()).then((h) => setHealth(h && h.app === 'alexa-ai' ? h : { foreign: true })).catch(() => setHealth(null)) }, [])
   useEffect(() => {
     if (state !== 'error') return
@@ -109,9 +107,17 @@ export default function useVoiceAgent() {
         else if (m.type === 'user') addMsg({ role: 'user', text: m.text })
         else if (m.type === 'assistant') addMsg({ role: 'assistant', text: m.text, lang: m.lang, translation: m.translation, romanization: m.romanization, tip: m.tip, correction: m.correction })
         else if (m.type === 'tool') addMsg({ role: 'tool', name: m.name, text: m.result })
-        else if (m.type === 'definition') setDefinition((prev) => (!prev || !prev.word || !m.word || prev.word === m.word || prev.loading ? { ...prev, ...m, loading: false } : prev))
-        else if (m.type === 'cleared') setMessages([])
-        else if (m.type === 'error') fail(m.message)
+        else if (m.type === 'definition') setDefinition((prev) => {
+          // Ignore a late answer for a word the user is no longer looking at.
+          if (prev?.word && m.word && prev.word !== m.word) return prev
+          return { ...prev, ...m, loading: false, error: false }
+        })
+        else if (m.type === 'cleared') { setMessages([]); setState('idle') }
+        else if (m.type === 'error') {
+          // Stop a word lookup that will never answer so the popover is not stuck.
+          setDefinition((prev) => (prev?.loading ? { ...prev, loading: false, error: true } : prev))
+          fail(m.message)
+        }
       }
     }
     open()
@@ -144,6 +150,7 @@ export default function useVoiceAgent() {
     rec.current = null; active.current = null
     r.node.disconnect(); r.source.disconnect(); r.stream.getTracks().forEach((t) => t.stop())
     if (!r.heard) return fail('No speech detected. Try again.')
+    if (ws.current?.readyState !== 1) return fail('Connection lost. Reconnecting — please try again.')
     const pcm = downsample(mergeChunks(r.chunks), ctx.current.sampleRate)
     ws.current.send(encodeWav(pcm))
     setState('thinking')
@@ -179,9 +186,11 @@ export default function useVoiceAgent() {
   }, [connected]) 
 
   const sendText = (text) => {
-    if (!text.trim() || !connected || stateRef.current === 'thinking') return
+    const value = text.trim()
+    if (!value || stateRef.current === 'thinking') return
+    if (!connected) return fail('Not connected to the Alexa backend. Is the server running on port 8000?')
     stopSpeaking(); getCtx(); setError(null)
-    send({ type: 'text', text })
+    send({ type: 'text', text: value })
     setState('thinking')
   }
 
@@ -195,31 +204,51 @@ export default function useVoiceAgent() {
   const dismissError = () => { setError(null); if (stateRef.current === 'error') setState('idle') }
 
   // Replay a recorded reply as speech (optionally slow) via the speak message.
+  // The "speech recognition language" setting stores a Google STT code
+  // (e.g. cmn-Hans-CN); the server's speak endpoint expects a language code
+  // (e.g. zh), so map it back before asking for audio.
+  const langForSpeech = () => {
+    const s = settingsRef.current
+    if (s.learn) return s.target_lang
+    const stt = s.language
+    return allLanguages(s.custom_langs).find((l) => l.stt === stt)?.code || 'en-IN'
+  }
+
   const replay = useCallback((messageId, { slow } = {}) => {
+    if (!connected) return fail('Not connected to the Alexa backend.')
     const m = messages.find((x) => x.id === messageId)
-    if (!m) return
-    const lang = m.lang || (settingsRef.current.learn ? settingsRef.current.target_lang : settingsRef.current.language)
-    send({ type: 'speak', text: m.text, lang, slow: !!slow })
-  }, [messages])
+    if (!m?.text) return
+    getCtx()
+    send({ type: 'speak', text: m.text, lang: m.lang || langForSpeech(), slow: !!slow })
+  }, [messages, connected])
 
   // Ask the server to translate/explain one word (result arrives as 'definition').
   const define = useCallback((word, lang) => {
-    setDefinition({ word, loading: true })
+    if (!connected) return fail('Not connected to the Alexa backend.')
+    setDefinition({ word, loading: true, error: false })
     send({ type: 'define', word, lang: lang || settingsRef.current.target_lang })
-  }, [])
+  }, [connected])
 
   const saveVocab = useCallback((entry) => {
-    setVocab((p) => p.some((w) => w.phrase === entry.phrase && w.lang === entry.lang) ? p : [...p, entry])
+    setVocab((p) => p.some((w) => w.phrase === entry.phrase && w.lang === entry.lang)
+      ? p
+      : [...p, {
+          ...entry,
+          // Give every saved phrase a stable id so it can be deleted/replayed.
+          id: globalThis.crypto?.randomUUID?.() || `v-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          savedAt: entry.savedAt || Date.now(),
+        }])
   }, [])
 
   const removeVocab = useCallback((id) => setVocab((p) => p.filter((w) => w.id !== id)), [])
 
-   // Register a user-defined language ({name, native, stt, script, rtl}).
+  // Register a user-defined language ({name, native, stt, script, rtl}).
   // Generates a unique "x-" code, persists it in settings and pushes the whole
   // custom list to the server on the next config message.
   const addCustomLang = useCallback((entry) => {
-    const base = 'x-' + String(entry.name || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 12)
-    const taken = new Set(settingsRef.current.custom_langs.map((c) => c.code))
+    const base = 'x-' + String(entry.name || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 10)
+    const current = settingsRef.current.custom_langs || []
+    const taken = new Set(current.map((c) => c.code))
     let code = base || 'x-custom'
     for (let i = 1; taken.has(code); i++) code = `${base}-${i}` || `${base}-${i}`
     const lang = {
@@ -231,14 +260,14 @@ export default function useVoiceAgent() {
       rtl: !!entry.rtl,
       font: SCRIPT_FONT_MAP[entry.script] ?? null,
     }
-    updateSettings({ custom_langs: [...settingsRef.current.custom_langs, lang] })
+    updateSettings({ custom_langs: [...current, lang] })
     return code
   }, [])
 
   const removeCustomLang = useCallback((code) => {
     const next = {
       ...settingsRef.current,
-      custom_langs: settingsRef.current.custom_langs.filter((c) => c.code !== code),
+      custom_langs: (settingsRef.current.custom_langs || []).filter((c) => c.code !== code),
     }
     if (settingsRef.current.target_lang === code) next.target_lang = 'kn'
     if (settingsRef.current.input_lang === code) next.input_lang = 'en-IN'
@@ -247,16 +276,19 @@ export default function useVoiceAgent() {
 
 
   const previewVoice = useCallback((voice) => {
-    send({ type: 'speak', text: PREVIEW_TEXT, lang: settingsRef.current.language || 'en-IN', voice })
+    if (ws.current?.readyState !== 1) return fail('Not connected to the Alexa backend.')
+    getCtx()
+    send({ type: 'speak', text: PREVIEW_TEXT, lang: langForSpeech(), voice })
   }, [])
 
 
   const practiceVocab = useCallback(() => {
     const s = settingsRef.current
-    const target = getLang(s.target_lang)?.name || s.target_lang
+    if (!vocab.length) return
+    const target = getLang(s.target_lang, s.custom_langs)?.name || s.target_lang
     const list = vocab.slice(-10).map((w) => `${w.phrase} (${w.translation || w.romanization || 'no translation'})`).join('; ')
     sendText(`Quiz me on my saved ${target} words, one at a time. Ask a question, wait for my answer, tell me if I was right, then move to the next. Saved words: ${list}`)
-  }, [vocab, connected, sendText])
+  }, [vocab, sendText])
 
   return { state, messages, error, connected, health, settings, level, freq, vocab, definition, toggleMic, sendText, updateSettings, clear, dismissError, replay, define, saveVocab, removeVocab, practiceVocab, addCustomLang, removeCustomLang, previewVoice }
 }

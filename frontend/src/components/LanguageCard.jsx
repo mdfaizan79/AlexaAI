@@ -32,6 +32,11 @@ export default function LanguageCard({ m, replay, define, definition, saveVocab,
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
       className="max-w-[92%] space-y-2 rounded-2xl rounded-bl-md border border-violet-400/25 bg-gradient-to-br from-violet-500/10 to-blue-500/5 p-4">
+      <div className="flex items-center gap-2">
+        <span className="rounded-full border border-violet-400/20 bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-200">
+          {lang ? `${lang.native} · ${lang.name}` : m.lang}
+        </span>
+      </div>
       {/* Target-language text: fixed leading so font loading never shifts layout */}
       <p lang={m.lang} dir={isRtl(m.lang, customs) ? 'rtl' : 'ltr'}
         className="text-2xl leading-[1.7] text-slate-50"
