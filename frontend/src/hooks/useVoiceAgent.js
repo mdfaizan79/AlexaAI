@@ -61,7 +61,7 @@ export default function useVoiceAgent() {
       micAn.current = c.createAnalyser(); outAn.current = c.createAnalyser()
       micAn.current.fftSize = outAn.current.fftSize = 128
       micAn.current.smoothingTimeConstant = outAn.current.smoothingTimeConstant = 0.7
-      outAn.current.connect(c.destination)   // only the AI voice is routed to speakers
+      outAn.current.connect(c.destination)   
       ctx.current = c
     }
     if (ctx.current.state === 'suspended') ctx.current.resume()
