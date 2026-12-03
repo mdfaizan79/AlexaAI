@@ -18,7 +18,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        # Alexa's own Vite dev server (frontend/vite.config.js)
+        
         "http://localhost:5273",
         "http://127.0.0.1:5273",
     ],
