@@ -202,7 +202,9 @@ export default function useVoiceAgent() {
 
   const clear = () => { send({ type: 'clear' }); setMessages([]) }
   const dismissError = () => { setError(null); if (stateRef.current === 'error') setState('idle') }
-
+  // Replay a recorded reply as speech (optionally slow) via the speak message.
+  // The "speech recognition language" setting stores a Google STT code
+ 
 
 
   const langForSpeech = () => {
