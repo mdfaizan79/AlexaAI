@@ -61,7 +61,7 @@ export default function useVoiceAgent() {
       micAn.current = c.createAnalyser(); outAn.current = c.createAnalyser()
       micAn.current.fftSize = outAn.current.fftSize = 128
       micAn.current.smoothingTimeConstant = outAn.current.smoothingTimeConstant = 0.7
-      outAn.current.connect(c.destination)   
+      outAn.current.connect(c.destination)   // only the AI voice is routed to speakers
       ctx.current = c
     }
     if (ctx.current.state === 'suspended') ctx.current.resume()
@@ -203,10 +203,8 @@ export default function useVoiceAgent() {
   const clear = () => { send({ type: 'clear' }); setMessages([]) }
   const dismissError = () => { setError(null); if (stateRef.current === 'error') setState('idle') }
 
-  // Replay a recorded reply as speech (optionally slow) via the speak message.
-  // The "speech recognition language" setting stores a Google STT code
-  // (e.g. cmn-Hans-CN); the server's speak endpoint expects a language code
-  // (e.g. zh), so map it back before asking for audio.
+
+
   const langForSpeech = () => {
     const s = settingsRef.current
     if (s.learn) return s.target_lang
