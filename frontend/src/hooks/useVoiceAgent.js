@@ -235,7 +235,7 @@ export default function useVoiceAgent() {
       ? p
       : [...p, {
           ...entry,
-          // Give every saved phrase a stable id so it can be deleted/replayed.
+         
           id: globalThis.crypto?.randomUUID?.() || `v-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           savedAt: entry.savedAt || Date.now(),
         }])
